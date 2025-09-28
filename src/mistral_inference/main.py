@@ -164,10 +164,30 @@ def interactive(
             images = []
 
         if is_torchrun():
+            # Ensure tensor device matches the distributed backend:
+            # NCCL requires CUDA tensors for collectives, so move the small metadata
+            # tensor to the local CUDA device when NCCL is used.
+            backend = dist.get_backend()
+            if backend == "nccl":
+                local_rank = int(os.environ.get("LOCAL_RANK", "0"))
+                if not torch.cuda.is_available():
+                    raise RuntimeError("NCCL backend selected but CUDA is not available on this process")
+                device = torch.device(f"cuda:{local_rank}")
+                length_tensor = length_tensor.to(device)
+
             dist.broadcast(length_tensor, src=0)
 
+            # Convert broadcasted tensor back to a CPU Python int for downstream use.
+            if length_tensor.device.type == "cuda":
+                length_value = length_tensor.cpu().item()
+            else:
+                length_value = length_tensor.item()
+        else:
+            # Not running under torchrun — length_tensor is already CPU
+            length_value = int(length_tensor.item())
+
         if not should_print:
-            tokens = int(length_tensor.item()) * [0]
+            tokens = length_value * [0]
 
         generate_fn = generate if isinstance(model, Transformer) else generate_mamba
         generated_tokens, _ = generate_fn(  # type: ignore[operator]
