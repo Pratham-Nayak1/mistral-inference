@@ -109,7 +109,7 @@ def interactive(
 ) -> None:
     if is_torchrun():
         torch.distributed.init_process_group()
-        # fix
+        # Use the LOCAL_RANK for correct pre-process GPU selection(fallback to global rank if not present)
         local_rank = int(os.environ.get("LOCAL_RANK", torch.distributed.get_rank()))
         torch.cuda.set_device(local_rank)
         should_print = torch.distributed.get_rank() == 0
@@ -167,11 +167,10 @@ def interactive(
 
         if is_torchrun():
             # Ensure tensor device matches the distributed backend:
-            # NCCL requires CUDA tensors for collectives, so move the small metadata
-            # tensor to the local CUDA device when NCCL is used.
+            # NCCL requires CUDA tensors for collectives, so move the metadata to GPU.
             backend = dist.get_backend()
             if backend == "nccl":
-            # Use the same local_rank we set earlier
+                # Use the same local_rank we set earlier
                 local_rank = int(os.environ.get("LOCAL_RANK", torch.distributed.get_rank()))
                 if not torch.cuda.is_available():
                     raise RuntimeError("NCCL backend selected but CUDA is not available on this process")
@@ -184,10 +183,7 @@ def interactive(
                 length_value = length_tensor.cpu().item()
             else:
                 length_value = length_tensor.item()
-        else:
-            # Not running under torchrun — length_tensor is already CPU
-            length_value = int(length_tensor.item())
-
+                
         if not should_print:
             tokens = int(length_value) * [0]
 
