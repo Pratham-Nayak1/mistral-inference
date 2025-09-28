@@ -170,7 +170,7 @@ def interactive(
             # NCCL requires CUDA tensors for collectives, so move the metadata to GPU.
             backend = dist.get_backend()
             if backend == "nccl":
-                # Use the same local_rank we set earlier
+                # Use the same LOCAL_RANK set earlier
                 local_rank = int(os.environ.get("LOCAL_RANK", torch.distributed.get_rank()))
                 if not torch.cuda.is_available():
                     raise RuntimeError("NCCL backend selected but CUDA is not available on this process")
